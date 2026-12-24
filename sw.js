@@ -1,6 +1,6 @@
 /* Red primero y caché de reserva: en el box, sin cobertura, la web sigue abriendo.
    Solo se borran las cachés de esta web: github.io se comparte con los juegos. */
-const C = 'entreno-adrian-1';
+const C = 'entreno-adrian-2';
 const F = ['./', 'index.html', 'estilo.css', 'datos/programa.js', 'js/logica.js', 'js/dibujos.js', 'js/reloj.js', 'js/app.js', 'manifest.webmanifest', 'icono.svg', 'icono-192.png', 'fuentes/barlow-condensed-latin-600-normal.woff2', 'fuentes/barlow-latin-400-normal.woff2', 'fuentes/barlow-latin-600-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('entreno-adrian-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
