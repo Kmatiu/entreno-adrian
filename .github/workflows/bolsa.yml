@@ -1,0 +1,35 @@
+# Datos de El Parqué (web/bolsa). Se guardan en la rama «datos», que siempre tiene un solo
+# commit: así main no se llena de actualizaciones ni se vuelve a montar la web cada vez.
+# Si pasan 60 días sin ningún cambio en el repositorio, GitHub lo apaga y avisa por correo:
+# se vuelve a encender en la pestaña Actions.
+name: Datos de El Parqué
+on:
+  schedule:
+    # Hora UTC. De lunes a viernes mientras abre la Bolsa (9:00 a 17:35), y algo más por el retraso
+    - cron: '7,22,37,52 7-16 * * 1-5'
+    # Noticias a primera y última hora, y el fin de semana
+    - cron: '10 5,18,20 * * 1-5'
+    - cron: '10 8,13,19 * * 0,6'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/**', 'bolsa/empresas.js']
+permissions:
+  contents: write
+concurrency: { group: bolsa, cancel-in-progress: false }
+jobs:
+  recoge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lo de la última vez
+        run: |
+          mkdir -p /tmp/datos
+          for f in bolsa noticias; do git fetch -q --depth=1 origin datos && git show FETCH_HEAD:$f.json > /tmp/datos/$f.json || rm -f /tmp/datos/$f.json; done
+      - run: node .github/bolsa/recoge.cjs /tmp/datos
+      - name: Guardar en la rama datos
+        run: |
+          cd /tmp/datos && git init -q -b datos . && git add bolsa.json noticias.json
+          git -c user.name=datos -c user.email=actions@users.noreply.github.com commit -q -m "Datos de la bolsa"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos
