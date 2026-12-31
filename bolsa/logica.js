@@ -31,6 +31,16 @@ const Logica = (() => {
     { id: 'suelo', n: 'Cerca de mínimos', f: sobreMin, baja: 0, u: '%', signo: 0, que: 'Las que están más cerca de su precio más bajo del año (0 % es el mínimo; 100 %, el máximo).', ojo: 'Suele haber un motivo. Entérate de cuál es antes de pensar que es una ganga.' }
   ];
   function ordena(id, V, E) { const L = LISTAS.find(l => l.id === id); return E.filter(e => V[e.s] && Number.isFinite(L.f(V[e.s]))).map(e => ({ e, x: L.f(V[e.s]) })).filter(r => id !== 'dividendo' || r.x > 0).sort((a, b) => L.baja ? b.x - a.x : a.x - b.x); }
+  /* ---------- Buscador ---------- sin tildes ni mayúsculas; primero las que empiezan por lo escrito.
+     Mira también las otras palabras de cada una: «Zara» lleva a Inditex */
+  const llano = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function busca(t, E) {
+    const q = llano(t); if (!q) return [];
+    const nota = (e) => { const n = llano(e.n), o = [e.s, ...e.busca.split('|')].map(llano); return n.startsWith(q) || o[0] === q ? 0 : o.some(x => x.startsWith(q)) ? 1 : n.split(/[^a-z0-9]+/).some(x => x.startsWith(q)) ? 2 : q.length > 2 && (n.includes(q) || o.some(x => x.includes(q)) || llano(e.sector).startsWith(q)) ? 3 : 9; };
+    return E.map((e, i) => [nota(e), i, e]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  }
+  /* Muchas pequeñas pasan días sin una sola compra: su último cambio no es de hoy. Entre la apertura y el cierre hay menos de 9 horas */
+  const parada = (v, ibex) => !!(ibex && v.t && ibex.t - v.t > 12 * 3600);
   /* ---------- Cartera de prueba ---------- */
   const INICIO = 10000, nueva = () => ({ efectivo: INICIO, pos: {}, mov: [] });
   function sanea(c) { const n = nueva(); if (!c || typeof c !== 'object' || !(c.efectivo >= 0)) return n; n.efectivo = +c.efectivo; for (const s in c.pos || {}) { const q = c.pos[s]; if (q && Number.isInteger(q.n) && q.n > 0 && q.coste >= 0) n.pos[s] = { n: q.n, coste: +q.coste }; } if (Array.isArray(c.mov)) n.mov = c.mov.filter(m => m && typeof m.s === 'string' && Number.isFinite(m.n) && Number.isFinite(m.p)).slice(0, 200); return n; }
@@ -40,6 +50,6 @@ const Logica = (() => {
   /* ---------- Horario ---------- de lunes a viernes, de 9:00 a 17:35 en Madrid */
   const FIESTAS = ['01-01', '05-01', '12-25', '12-26', '2027-03-26', '2027-03-29', '2028-04-14', '2028-04-17'], MEDIAS = ['12-24', '12-31'];
   function abierta(ms) { const o = {}; for (const x of new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(ms)) o[x.type] = x.value; const md = o.month + '-' + o.day, h = +o.hour * 60 + +o.minute; return !['Sat', 'Sun'].includes(o.weekday) && !FIESTAS.includes(md) && !FIESTAS.includes(o.year + '-' + md) && h >= 540 && h < (MEDIAS.includes(md) ? 840 : 1055); }
-  return { BROKERS, broker, comision, tasa, impuesto, operacion, LISTAS, ordena, hoy, dividendo, sobreMin, INICIO, nueva, sanea, compra, vende, valor, abierta, TRAMOS };
+  return { BROKERS, broker, comision, tasa, impuesto, operacion, LISTAS, ordena, busca, parada, hoy, dividendo, sobreMin, INICIO, nueva, sanea, compra, vende, valor, abierta, TRAMOS };
 })();
 if (typeof module === 'object' && module.exports) module.exports = Logica;
