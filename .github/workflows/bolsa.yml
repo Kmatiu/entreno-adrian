@@ -5,31 +5,43 @@
 name: Datos de El Parqué
 on:
   schedule:
-    # Hora UTC. De lunes a viernes mientras abre la Bolsa (9:00 a 17:35), y algo más por el retraso
-    - cron: '7,22,37,52 7-16 * * 1-5'
-    # Noticias a primera y última hora, y el fin de semana
-    - cron: '10 5,18,20 * * 1-5'
+    # Hora UTC. GitHub se salta muchos y otros llegan horas tarde, así que basta con que llegue uno:
+    # sigue.cjs espera a que abra la Bolsa y recoge cada diez minutos hasta que cierra.
+    # De noche, para que alguno llegue antes de las nueve
+    - cron: '23 22,23 * * 0-4'
+    - cron: '23 0-6 * * 1-5'
+    # De día, por si no ha llegado ninguno o se ha cortado
+    - cron: '7,37 7-16 * * 1-5'
+    # Noticias de última hora, y el fin de semana
+    - cron: '10 18,20 * * 1-5'
     - cron: '10 8,13,19 * * 0,6'
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/**', 'bolsa/empresas.js']
+    paths: ['.github/**', 'bolsa/empresas.js', 'bolsa/logica.js']
 permissions:
   contents: write
-concurrency: { group: bolsa, cancel-in-progress: false }
+  actions: write # para pedir el relevo
+# Los turnos hacen cola. Un cambio en el programa sí corta el que esté en marcha, que lleva la versión vieja
+concurrency: { group: bolsa, cancel-in-progress: "${{ github.event_name == 'push' }}" }
 jobs:
   recoge:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - name: Lo de la última vez
         run: |
           mkdir -p /tmp/datos
           for f in bolsa noticias; do git fetch -q --depth=1 origin datos && git show FETCH_HEAD:$f.json > /tmp/datos/$f.json || rm -f /tmp/datos/$f.json; done
-      - run: node .github/bolsa/recoge.cjs /tmp/datos
-      - name: Guardar en la rama datos
-        run: |
-          cd /tmp/datos && git init -q -b datos . && git add bolsa.json noticias.json
-          git -c user.name=datos -c user.email=actions@users.noreply.github.com commit -q -m "Datos de la bolsa"
-          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datos
+      - name: Recoger hasta que cierre la Bolsa
+        id: turno
+        run: node .github/bolsa/sigue.cjs /tmp/datos
+        env:
+          DESTINO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      - name: Pedir el relevo
+        if: steps.turno.outputs.sigue == 'si' || github.event_name == 'push'
+        run: gh workflow run bolsa.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
