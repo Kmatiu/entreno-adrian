@@ -40,7 +40,7 @@ jobs:
         env:
           DESTINO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
       - name: Pedir el relevo
-        if: steps.turno.outputs.sigue == 'si' || github.event_name == 'push'
+        if: steps.turno.outputs.sigue == 'si'
         run: gh workflow run bolsa.yml --ref main
         env:
           GH_TOKEN: ${{ github.token }}
